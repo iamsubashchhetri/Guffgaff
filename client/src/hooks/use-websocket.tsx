@@ -12,6 +12,12 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout>();
+  const optionsRef = useRef(options);
+
+  // Update options ref when they change
+  useEffect(() => {
+    optionsRef.current = options;
+  }, [options]);
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -22,26 +28,30 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     const host = window.location.hostname;
     const port = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
     const wsUrl = `${protocol}//${host}:${port}/ws`;
+    
+    console.log("Connecting to WebSocket:", wsUrl);
     const socket = new WebSocket(wsUrl);
 
     socket.onopen = () => {
+      console.log("WebSocket connected successfully");
       setIsConnected(true);
-      options.onOpen?.();
+      optionsRef.current.onOpen?.();
     };
 
     socket.onmessage = (event) => {
       try {
         const message: WSMessage = JSON.parse(event.data);
-        options.onMessage?.(message);
+        optionsRef.current.onMessage?.(message);
       } catch (error) {
         console.error("Failed to parse WebSocket message:", error);
       }
     };
 
     socket.onclose = () => {
+      console.log("WebSocket closed, will reconnect in 3s");
       setIsConnected(false);
       wsRef.current = null;
-      options.onClose?.();
+      optionsRef.current.onClose?.();
 
       // Auto-reconnect after 3 seconds
       reconnectTimeoutRef.current = setTimeout(() => {
@@ -51,11 +61,11 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
 
     socket.onerror = (error) => {
       console.error("WebSocket error:", error);
-      options.onError?.(error);
+      optionsRef.current.onError?.(error);
     };
 
     wsRef.current = socket;
-  }, [options]);
+  }, []);
 
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {

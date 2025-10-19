@@ -22,6 +22,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // WebSocket server following blueprint guidelines
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+  
+  console.log("[WebSocket] Server initialized on path: /ws");
 
   wss.on("connection", (ws: WebSocket) => {
     // Assign unique socket ID
@@ -29,7 +31,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     socketToId.set(ws, socketId);
     idToSocket.set(socketId, ws);
     
-    console.log("New WebSocket connection:", socketId);
+    console.log("[WebSocket] New connection established:", socketId);
 
     ws.on("message", async (data: string) => {
       try {
@@ -150,21 +152,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         // Detect language and translate if needed
-        const detectedLang = await openaiService.detectLanguage(content);
         let translatedContent: string | undefined;
+        
+        try {
+          const detectedLang = await openaiService.detectLanguage(content);
+          const shouldTranslate = 
+            (detectedLang === "nepali" || detectedLang === "english") &&
+            content.length > 0;
 
-        const shouldTranslate = 
-          (detectedLang === "nepali" || detectedLang === "english") &&
-          content.length > 0;
-
-        if (shouldTranslate) {
-          const targetLang = detectedLang === "nepali" ? "english" : "nepali";
-          translatedContent = await openaiService.translateText(
-            content,
-            detectedLang,
-            targetLang
-          );
-          console.log(`Translated from ${detectedLang} to ${targetLang}:`, translatedContent);
+          if (shouldTranslate) {
+            const targetLang = detectedLang === "nepali" ? "english" : "nepali";
+            translatedContent = await openaiService.translateText(
+              content,
+              detectedLang,
+              targetLang
+            );
+            console.log(`Translated from ${detectedLang} to ${targetLang}:`, translatedContent);
+          }
+        } catch (error) {
+          console.warn("[Translation] Failed, sending message without translation:", error instanceof Error ? error.message : error);
+          // Continue without translation
         }
 
         // Send to partner
